@@ -52,7 +52,7 @@ struct AgentInteractionPresentation: ViewModifier {
                 presented = request
             })) { request in
                 AgentInteractionSheet(request: request, drafts: Binding(
-                    get: { drafts[request.id] ?? request.questions.map { AgentQuestionDraft(question: $0) } },
+                    get: { drafts[request.id] ?? request.initialDrafts },
                     set: { drafts[request.id] = $0 }
                 ), detent: $detent, respond: { decision in
                     try await respond(request, decision)

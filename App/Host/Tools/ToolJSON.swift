@@ -85,7 +85,7 @@ nonisolated struct InteractionJSON: Encodable {
         title = interaction.title
         detail = interaction.detail
         // A secret is the user's to give, never another agent's.
-        canRespond = interaction.supportsResponse && !SecretRequests.isRequest(interaction.id)
+        canRespond = interaction.supportsResponse && !interaction.isSecretRequest
         questions = interaction.questions.map {
             Question(id: $0.id, title: $0.title, options: $0.options, allowsMultiple: $0.allowsMultiple)
         }

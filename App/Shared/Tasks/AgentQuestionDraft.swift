@@ -1,5 +1,13 @@
 import Foundation
 
+extension AgentInteraction {
+    nonisolated var initialDrafts: [AgentQuestionDraft] {
+        var drafts = questions.map { AgentQuestionDraft(question: $0) }
+        if let optionalQuestion { drafts.append(AgentQuestionDraft(question: optionalQuestion)) }
+        return drafts
+    }
+}
+
 nonisolated struct AgentQuestionDraft: Identifiable {
     let question: AgentQuestion
     var selections: Set<String> = []

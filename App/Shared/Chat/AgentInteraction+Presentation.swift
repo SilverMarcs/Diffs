@@ -9,7 +9,7 @@ extension AgentInteraction {
     var kind: Kind {
         if !supportsResponse { return .terminal }
         if questions.isEmpty { return .approval }
-        return questions.allSatisfy(\.isSecret) ? .secret : .question
+        return (isSecretRequest || questions.allSatisfy(\.isSecret)) ? .secret : .question
     }
 }
 

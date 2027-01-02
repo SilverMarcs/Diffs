@@ -29,7 +29,7 @@ struct AgentInteractionSheet: View {
         AgentDecision(allowed: true, answers: Dictionary(uniqueKeysWithValues: drafts.map { ($0.id, $0.answers) }))
     }
 
-    private var isAnswered: Bool { drafts.allSatisfy { !$0.answers.isEmpty } }
+    private var isAnswered: Bool { drafts.allSatisfy { $0.id == request.optionalQuestion?.id || !$0.answers.isEmpty } }
 
     var body: some View {
         Group {
@@ -127,6 +127,9 @@ struct AgentInteractionSheet: View {
                             #endif
                     } else {
                         HStack(alignment: .top) {
+                            #if os(iOS)
+                            let isCredential = request.isSecretRequest && draft.id != request.optionalQuestion?.id
+                            #endif
                             TextField(
                                 draft.question.options.isEmpty ? "Your answer" : "Another answer",
                                 text: $draft.text,
@@ -134,6 +137,8 @@ struct AgentInteractionSheet: View {
                                 axis: .vertical
                             )
                                 #if os(iOS)
+                                .textInputAutocapitalization(isCredential ? .never : nil)
+                                .autocorrectionDisabled(isCredential)
                                 .focused($focusedQuestion, equals: draft.id)
                                 #endif
                                 #if os(macOS)

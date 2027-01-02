@@ -177,7 +177,7 @@ struct HostTools {
                             "properties": [
                                 "name": ToolSchema.string("Its key in files: a letter, then letters, digits or _, up to 32."),
                                 "label": ToolSchema.string(),
-                                "secret": ToolSchema.boolean("False shows typing, as for an email. Default true."),
+                                "secret": ToolSchema.boolean("False shows typing, as for an email. Defaults to false for usernames and true otherwise."),
                             ],
                         ],
                     ],
@@ -356,7 +356,7 @@ struct HostTools {
     private func respond(_ call: ToolCall) async throws -> String {
         let task = try session(try call.required("session"))
         let interaction = try interaction(call.string("interaction"), in: task)
-        guard interaction.supportsResponse, !SecretRequests.isRequest(interaction.id) else {
+        guard interaction.supportsResponse, !interaction.isSecretRequest else {
             throw Failure("Only the user can answer “\(interaction.title)”, on the Mac. Ask them to.")
         }
         let allow = call.bool("allow") ?? true
@@ -513,10 +513,12 @@ struct HostTools {
             retryKey: call.string("client_request_id"), forTask: caller
         )
         switch answer {
-        case .saved(let files):
-            return fields.isEmpty
-                ? try json(["status": "saved", "file": files[SecretRequests.singleField] ?? ""])
-                : try json(SavedFiles(files: files))
+        case .saved(let files, let note):
+            return try json(SavedFiles(
+                file: fields.isEmpty ? files[SecretRequests.singleField] : nil,
+                files: fields.isEmpty ? nil : files,
+                note: note
+            ))
         case .declined:
             return try json(["status": "declined", "note": "The user declined. Don't ask for it in chat or another way; say what's blocked and go on without it."])
         case .cancelled:
@@ -537,7 +539,7 @@ struct HostTools {
             guard let label = (row["label"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !label.isEmpty else {
                 throw Failure("Give each field a label.")
             }
-            return SecretRequests.Field(name: name, label: label, isSecret: row["secret"] as? Bool ?? true)
+            return SecretRequests.Field(name: name, label: label, isSecret: row["secret"] as? Bool)
         }
         guard Set(fields.map(\.name)).count == fields.count else { throw Failure("Field names must be unique.") }
         return fields
@@ -719,7 +721,9 @@ struct HostTools {
 
 private nonisolated struct SavedFiles: Encodable {
     var status = "saved"
-    var files: [String: String]
+    var file: String?
+    var files: [String: String]?
+    var note: String?
 }
 
 private nonisolated struct ProjectsResult: Encodable {

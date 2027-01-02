@@ -5,7 +5,7 @@ import OSLog
 nonisolated enum SecretAnswer: Sendable, Hashable {
     /// Each value is in its own owner-only file, by field name, which the host
     /// deletes a day later. A request without fields has one, named `value`.
-    case saved(files: [String: String])
+    case saved(files: [String: String], note: String?)
     /// The user chose not to give it.
     case declined
     /// The agent's turn ended, or its call was cancelled, before an answer.
@@ -30,14 +30,22 @@ final class SecretRequests {
         let name: String
         let label: String
         /// Whether the value is hidden as it's typed, as a password is and an email isn't.
-        var isSecret = true
+        let isSecret: Bool
+
+        init(name: String, label: String, isSecret: Bool? = nil) {
+            self.name = name
+            self.label = label
+            let isUsername = [name, label].contains {
+                $0.lowercased().filter { !" _-".contains($0) } == "username"
+            }
+            self.isSecret = isSecret ?? !isUsername
+        }
     }
 
     /// How long a request waits for the user unless the agent says otherwise, and at most.
     static let defaultWait: Duration = .seconds(600)
     static let longestWait: Duration = .seconds(3600)
     static let singleField = "value"
-    private nonisolated static let idPrefix = "secret:"
     private static let lifetime: TimeInterval = 24 * 60 * 60
 
     private let integrations: AgentIntegrationStore
@@ -48,10 +56,6 @@ final class SecretRequests {
     /// question and gets the first one's answer.
     private var retries: [String: Task<SecretAnswer, any Error>] = [:]
     private let logger = Logger(subsystem: "Diffs", category: "SecretRequests")
-
-    nonisolated static func isRequest(_ interactionID: String) -> Bool {
-        interactionID.hasPrefix(idPrefix)
-    }
 
     init(integrations: AgentIntegrationStore, directory: URL = HostStorage.directory.appending(path: "Secrets", directoryHint: .isDirectory)) {
         self.integrations = integrations
@@ -82,7 +86,7 @@ final class SecretRequests {
     }
 
     private func ask(label: String, reason: String, link: URL?, fields: [Field], wait: Duration, forTask taskID: String) async throws -> SecretAnswer {
-        let id = Self.idPrefix + UUID().uuidString
+        let id = AgentInteraction.secretIDPrefix + UUID().uuidString
         var note = reason
         if let link, ["http", "https"].contains(link.scheme?.lowercased()) {
             note += "\n\n[Open \(link.host() ?? "Link")](\(link.absoluteString))"
@@ -92,7 +96,14 @@ final class SecretRequests {
         let questions = fields.enumerated().map { index, field in
             AgentQuestion(id: field.name, title: field.label, options: [], isSecret: field.isSecret, note: index == fields.count - 1 ? note : nil)
         }
-        let request = AgentInteraction(id: id, taskID: taskID, title: label, detail: reason, questions: questions)
+        // A colon cannot occur in a credential field name.
+        let userNote = AgentQuestion(
+            id: "secret:note", title: "Note to agent (optional)", options: [],
+            note: "The agent can read this note. Keep passwords and other secrets out of it."
+        )
+        let request = AgentInteraction(
+            id: id, taskID: taskID, title: label, detail: reason, questions: questions, optionalQuestion: userNote
+        )
         // Nil when the task is gone.
         let ending: Ending? = await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
@@ -116,7 +127,7 @@ final class SecretRequests {
             do {
                 var files: [String: String] = [:]
                 for value in values { files[value.name] = try save(value.value).path(percentEncoded: false) }
-                return .saved(files: files)
+                return .saved(files: files, note: answer.answers[userNote.id]?.first)
             } catch {
                 throw IntegrationError(message: "Couldn’t save the secret: \(error.localizedDescription)")
             }

@@ -799,7 +799,7 @@ final class HostServer {
             if session.provider.definition?.endsWithHost == true { work.interruptible.append(session.title) } else { work.resumable.append(session.title) }
         }
         // Codex asks once, of this host; what Claude asks waits in its hook.
-        for interaction in integrations.interactions where SecretRequests.isRequest(interaction.id) || interaction.taskID.hasPrefix(AgentProvider.codex.rawValue + ":") {
+        for interaction in integrations.interactions where interaction.isSecretRequest || interaction.taskID.hasPrefix(AgentProvider.codex.rawValue + ":") {
             work.interruptible.append("a question from an agent")
         }
         for workspace in workspaces.workspaces {

@@ -359,7 +359,7 @@ final class Orchestrator {
         let asked = store.turns[id]?.askedIDs ?? []
         // A secret is the user's to give, never another agent's.
         return integrations.interactions.filter {
-            $0.taskID == id && !$0.questions.isEmpty && !asked.contains($0.id) && !SecretRequests.isRequest($0.id)
+            $0.taskID == id && !$0.questions.isEmpty && !asked.contains($0.id) && !$0.isSecretRequest
         }
     }
 
