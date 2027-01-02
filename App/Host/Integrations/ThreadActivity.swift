@@ -5,14 +5,28 @@ struct ThreadActivity: Codable, Equatable {
     private var status: AgentThreadStatus
     private var unread = false
     private var readRevision: String?
+    /// The original project of a worktree chat, even after checkout history expires.
+    var worktreeProjectDirectory: String?
 
     init(thread: AgentThread) {
         date = thread.updatedAt
         status = thread.status
     }
 
-    mutating func update(_ source: AgentThread, isViewed: Bool) -> AgentThread {
+    /// Older chats may only have the provider's worktree path. Recover the
+    /// project before Git mistakes the surviving parent for its repository.
+    @MainActor
+    mutating func restoreProject(of thread: inout AgentThread, from history: TaskWorkspaces) {
+        if worktreeProjectDirectory == nil, thread.projectDirectory == nil || thread.projectDirectory == thread.directory {
+            worktreeProjectDirectory = history.repositoryOfRemovedWorktree(for: thread)?.filePath
+        }
+        if let worktreeProjectDirectory { thread.projectDirectory = worktreeProjectDirectory }
+    }
+
+    @MainActor
+    mutating func update(_ source: AgentThread, isViewed: Bool, history: TaskWorkspaces) -> AgentThread {
         var thread = source
+        restoreProject(of: &thread, from: history)
         if thread.status == .idle, [.processing, .done].contains(status) {
             thread.status = .done
         }

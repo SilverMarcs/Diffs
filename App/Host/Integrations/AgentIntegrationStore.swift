@@ -64,6 +64,7 @@ final class AgentIntegrationStore {
 
     @ObservationIgnored private let defaults: UserDefaults
     @ObservationIgnored private let settings: IntegrationSettings
+    @ObservationIgnored private let taskWorkspaces: TaskWorkspaces
     @ObservationIgnored private let adapters: [AgentProvider: any AgentProviderAdapter]
     // Results from before a provider was last found or lost must not update its new connection.
     @ObservationIgnored private var generations: [AgentProvider: Int] = [:]
@@ -118,9 +119,11 @@ final class AgentIntegrationStore {
         return (sessions + children).sorted(by: AgentThread.newestFirst)
     }
 
-    init(adapters: [any AgentProviderAdapter], settings: IntegrationSettings, defaults: UserDefaults = .standard) {
+    init(adapters: [any AgentProviderAdapter], settings: IntegrationSettings, taskWorkspaces: TaskWorkspaces,
+         defaults: UserDefaults = .standard) {
         self.defaults = defaults
         self.settings = settings
+        self.taskWorkspaces = taskWorkspaces
         self.adapters = Dictionary(uniqueKeysWithValues: adapters.map { ($0.provider, $0) })
         providers = adapters.map(\.provider)
         // The last launch's findings, until this one's detection finishes.
@@ -137,6 +140,7 @@ final class AgentIntegrationStore {
             if settledThreadIDs.contains(thread.id) { thread.status = .stopped }
             else if snoozedUntil[thread.id] != nil { thread.status = .unknown }
             else { return nil }
+            activity[thread.id, default: ThreadActivity(thread: thread)].restoreProject(of: &thread, from: taskWorkspaces)
             return thread
         }
         for adapter in adapters {
@@ -646,7 +650,7 @@ final class AgentIntegrationStore {
 
     private func reconcile(_ thread: AgentThread) -> AgentThread {
         var state = activity[thread.id] ?? ThreadActivity(thread: thread)
-        let result = state.update(thread, isViewed: viewedThreadID == thread.id)
+        let result = state.update(thread, isViewed: viewedThreadID == thread.id, history: taskWorkspaces)
         activity[thread.id] = state
         let previous = threads.first(where: { $0.id == thread.id })
         if previous?.status != result.status { onStatusChange?(result) }
@@ -840,11 +844,14 @@ final class AgentIntegrationStore {
         let generation = generations[provider, default: 0]
         var images: [Data] = []
         if let messageID { images = try await availableAdapter(for: thread.provider).promptImages(of: thread, messageID: messageID) }
-        let fork = provider == thread.provider
+        var fork = provider == thread.provider
             ? try await adapter.forkThread(thread, before: messageID)
             : try await handOver(thread, before: messageID, to: adapter)
         guard isCurrent(provider, generation: generation) else { throw CancellationError() }
         if provider == thread.provider { try await inherit(from: thread, into: fork) }
+        if fork.directory == thread.directory, let project = thread.projectDirectory, project != thread.directory {
+            rememberWorktreeProject(project, for: &fork)
+        }
         registerDraft(fork)
         return (fork, images)
     }
@@ -945,11 +952,22 @@ final class AgentIntegrationStore {
         try Task.checkCancellation()
         guard isCurrent(provider, generation: generation) else { throw CancellationError() }
         let worktree = inNewWorktree ? AgentWorktree(name: names?.branch ?? "\(provider.rawValue)-task") : nil
-        let thread = try await adapter.createThread(directory: directory, settings: started, title: names?.title, worktree: worktree)
+        var thread = try await adapter.createThread(directory: directory, settings: started, title: names?.title, worktree: worktree)
         try Task.checkCancellation()
         guard isCurrent(provider, generation: generation) else { throw CancellationError() }
+        if inNewWorktree { rememberWorktreeProject(directory, for: &thread) }
         if preview == nil { pendingTitles[thread.id] = .awaitingPrompt }
         return thread
+    }
+
+    private func rememberWorktreeProject(_ directory: String, for thread: inout AgentThread) {
+        thread.projectDirectory = directory
+        activity[thread.id, default: ThreadActivity(thread: thread)].worktreeProjectDirectory = directory
+        // A creation event can list the chat before registerDraft runs.
+        if let index = threads.firstIndex(where: { $0.id == thread.id }) {
+            threads[index].projectDirectory = directory
+        }
+        saveActivity()
     }
 
     /// Keep the chosen provider boundary even if its CLI fails or is uninstalled.

@@ -166,7 +166,8 @@ final class HostServer {
         let claude = ClaudeAgentAdapter(bridge: bridge, instructions: instructions)
         let adapters: [any AgentProviderAdapter] = [codex, claude, antigravity, grok]
         assert(adapters.map(\.provider) == AgentProviderDefinition.all.map(\.info.id), "Every provider needs a definition and an adapter")
-        integrations = AgentIntegrationStore(adapters: adapters, settings: integrationSettings)
+        taskWorkspaces = TaskWorkspaces(file: bridge.storage.appending(path: "task-workspaces.json"))
+        integrations = AgentIntegrationStore(adapters: adapters, settings: integrationSettings, taskWorkspaces: taskWorkspaces)
         agentLoad.start { [integrations] in integrations.agentPIDs }
         sessions = TaskSessionController(integrations: integrations)
         orchestrator = Orchestrator(integrations: integrations, directory: bridge.storage)
@@ -177,7 +178,6 @@ final class HostServer {
         pullRequestService = PullRequestService(tracker: pullRequests)
         pullRequestWatcher = PullRequestWatcher(
             orchestrator: orchestrator, tracker: pullRequests, file: bridge.storage.appending(path: "pull-request-watches.json"))
-        taskWorkspaces = TaskWorkspaces(file: bridge.storage.appending(path: "task-workspaces.json"))
         secrets = SecretRequests(integrations: integrations)
         tasksFeed = TasksFeed(
             integrations: integrations, sessions: sessions, workspaces: workspaces, orchestrator: orchestrator, queue: queue,

@@ -52,6 +52,19 @@ final class TaskWorkspaces {
         }
     }
 
+    /// Only trust this task's own recorded worktree, never just its name.
+    func repositoryOfRemovedWorktree(for thread: AgentThread) -> URL? {
+        guard let saved = workspaces[thread.id] else { return nil }
+        let folder = URL(filePath: thread.directory, directoryHint: .isDirectory)
+        for workspace in saved {
+            if let root = workspace.checkout.worktree, root.contains(folder),
+               !FileManager.default.fileExists(atPath: root.filePath) {
+                return workspace.checkout.repository
+            }
+        }
+        return nil
+    }
+
     /// The checkouts a task worked in among these repositories (main checkout
     /// paths), the most recently used first. A worktree moved since is where
     /// it went, and one removed is its repository's main checkout, still with
@@ -60,7 +73,7 @@ final class TaskWorkspaces {
         (workspaces[taskID] ?? []).compactMap { workspace in
             guard repositories.contains(workspace.checkout.repository.filePath) else { return nil }
             var workspace = workspace
-            workspace.checkout = current(workspace)
+            workspace.checkout = current(workspace) ?? TaskCheckout(repository: workspace.checkout.repository, worktree: nil)
             return workspace
         }
     }
@@ -106,7 +119,7 @@ final class TaskWorkspaces {
         // Stored as where they are now, so a moved worktree stays one workspace.
         var updated = saved.map { workspace in
             var workspace = workspace
-            workspace.checkout = current(workspace)
+            workspace.checkout = current(workspace) ?? workspace.checkout
             return workspace
         }
         for (checkout, date) in used where repositories.contains(checkout.repository.filePath) {
@@ -135,9 +148,13 @@ final class TaskWorkspaces {
         save()
     }
 
-    private func current(_ workspace: Workspace) -> TaskCheckout {
+    /// A deleted worktree can leave an unrelated repository around it.
+    /// Keep the original path on disk and show its main checkout to clients.
+    private func current(_ workspace: Workspace) -> TaskCheckout? {
         guard let worktree = workspace.checkout.worktree else { return workspace.checkout }
-        return checkout(at: worktree.filePath, lastUsed: workspace.lastUsed) ?? workspace.checkout
+        guard let found = checkout(at: worktree.filePath, lastUsed: workspace.lastUsed),
+              found.repository == workspace.checkout.repository else { return nil }
+        return found
     }
 
     /// The branch checked out where a task worked at `date`, as far as

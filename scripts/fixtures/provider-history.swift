@@ -38,6 +38,7 @@ final class AgentIntegrationStore {
 @main @MainActor
 enum ProviderHistoryTests {
     static func main() async throws {
+        try removedWorktree()
         try await feed()
         try await oversizedItem()
         try await savedItems()
@@ -48,6 +49,71 @@ enum ProviderHistoryTests {
         try await media()
         try await dimensions()
         print("Provider history regressions passed")
+    }
+
+    static func removedWorktree() throws {
+        let root = HostStorage.directory.resolvingSymlinksInPath()
+        let main = root.appending(path: "projects/App", directoryHint: .isDirectory)
+        let admin = main.appending(path: ".git/worktrees/App", directoryHint: .isDirectory)
+        let parent = root.appending(path: "worktrees", directoryHint: .isDirectory)
+        let tree = parent.appending(path: "feature/App", directoryHint: .isDirectory)
+        let file = root.appending(path: "task-workspaces.json")
+        try FileManager.default.createDirectory(at: admin, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: tree, withIntermediateDirectories: true)
+        try "../..".write(to: admin.appending(path: "commondir"), atomically: true, encoding: .utf8)
+        try "gitdir: \(admin.filePath)".write(to: tree.appending(path: ".git"), atomically: true, encoding: .utf8)
+
+        let projects = WorkspaceStore()
+        let project = Workspace(name: "My App", folders: [main.filePath])
+        projects.addWorkspace(project)
+        var thread = AgentThread(sessionID: "feature", provider: .codex, title: "", directory: tree.filePath,
+                                 updatedAt: .now, status: .done)
+        let history = TaskWorkspaces(file: file)
+        precondition(projects.workspace(for: thread) === project)
+        history.record(thread.id, edits: AgentEdits(), currentDirectory: thread.directory,
+                       updatedAt: thread.updatedAt, repositories: [main.filePath])
+        history.flush()
+        try FileManager.default.removeItem(at: tree)
+
+        // Older chats have only the worktree path and saved checkout history.
+        let restored = TaskWorkspaces(file: file)
+        let listed = thread
+        var activity = ThreadActivity(thread: thread)
+        activity.restoreProject(of: &thread, from: restored)
+        precondition(projects.workspace(for: thread) === project)
+        precondition(thread.directory == tree.filePath)
+        var other = listed
+        other.directory = parent.appending(path: "other/App").filePath
+        precondition(restored.repositoryOfRemovedWorktree(for: other) == nil)
+
+        // Recovered identity outlives the checkout history.
+        var saved = try JSONDecoder().decode(ThreadActivity.self, from: JSONEncoder().encode(activity))
+        let empty = TaskWorkspaces(file: root.appending(path: "empty.json"))
+        let refreshed = saved.update(listed, isViewed: false, history: empty)
+        precondition(projects.workspace(for: refreshed) === project)
+
+        // Worktree chats and their forks can have a saved project without ever running a command.
+        var fork = ThreadActivity(thread: other)
+        fork.worktreeProjectDirectory = main.filePath
+        let fresh = fork.update(other, isViewed: false, history: empty)
+        precondition(fresh.directory == other.directory && projects.workspace(for: fresh) === project)
+
+        // A repository enclosing the removed checkout must not take over the task.
+        try FileManager.default.createDirectory(at: parent.appending(path: ".git"), withIntermediateDirectories: true)
+        projects.addWorkspace(Workspace(name: "Other", folders: [parent.filePath]))
+        restored.record(listed.id, edits: AgentEdits(), currentDirectory: listed.directory,
+                        updatedAt: listed.updatedAt, repositories: [main.filePath])
+        restored.flush()
+        let reloaded = TaskWorkspaces(file: file)
+        let checkouts = reloaded.workspaces(of: listed.id, in: [main.filePath])
+        precondition(checkouts.map(\.checkout) == [TaskCheckout(repository: main, worktree: nil)])
+        var nested = listed
+        var older = ThreadActivity(thread: nested)
+        older.restoreProject(of: &nested, from: reloaded)
+        precondition(projects.workspace(for: nested) === project)
+        let unrelated = AgentThread(sessionID: "other", provider: .codex, title: "", directory: tree.filePath,
+                                    updatedAt: .now, status: .done)
+        precondition(reloaded.repositoryOfRemovedWorktree(for: unrelated) == nil)
     }
 
     static func feed() async throws {

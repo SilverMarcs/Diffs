@@ -11,7 +11,10 @@ xcrun swiftc -swift-version 5 -enable-bare-slash-regex -default-isolation MainAc
   App/Host/Integrations/Claude/Claude{SessionHistory,SessionMetadata,Transcript,LiveTranscript,Permissions}.swift \
   App/Host/Integrations/Codex/Codex{Transcript,LiveConversation,AsyncQuestion,QuestionReply,HistoryReader,SavedItems,Socket}.swift \
   App/Host/Integrations/ACP/ACPConversation.swift \
-  App/Host/Tasks/PromptQueue.swift \
+  App/Host/Tasks/{PromptQueue,TaskWorkspaces}.swift App/Host/Integrations/ThreadActivity.swift \
+  App/Host/Git/GitCheckout.swift App/Host/Projects/*.swift App/Host/Commands/*.swift \
+  App/Host/Server/Services/WorkspaceAccess.swift App/Host/Server/Notifications/{MacAlerts,NotificationPresence,NotificationRouting}.swift \
+  App/Host/Server/Relay/PairedDevice.swift App/MacShared/HostLink/AgentAccess.swift \
   App/Host/Server/Feeds/{TopicFeed,TranscriptFeed}.swift \
   App/Host/Orchestration/RelayedMessage.swift \
   scripts/fixtures/provider-history.swift -o "$scratch/tests"
