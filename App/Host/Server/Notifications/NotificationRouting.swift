@@ -15,6 +15,8 @@ final class NotificationRouting {
 
     /// Companions in the foreground, by connection.
     private var companions: [UUID: NotificationPresence] = [:]
+    /// The host owns connection lifetimes. A queued activity update can arrive after disconnect.
+    var connectedDeviceID: (UUID) -> UUID? = { _ in nil }
     private var lastCompanionID: UUID?
     var macTaskID: String?
     /// Diffs is in front on this Mac.
@@ -25,7 +27,8 @@ final class NotificationRouting {
     /// everything counts as seen and the other devices drop their alerts.
     var onCameToFront: (_ device: UUID?) -> Void = { _ in }
 
-    func update(_ activity: ClientActivity, deviceID: UUID, connectionID: UUID) {
+    func update(_ activity: ClientActivity, connectionID: UUID) {
+        guard let deviceID = connectedDeviceID(connectionID) else { return }
         let cameToFront = activity.isActive && companions[connectionID] == nil
         companions[connectionID] = activity.isActive
             ? NotificationPresence(deviceID: deviceID, taskID: activity.taskID, usedAt: .now)
@@ -36,7 +39,7 @@ final class NotificationRouting {
 
     /// Marks a companion in the foreground as just used.
     func used(connectionID: UUID) {
-        guard let companion = companions[connectionID] else { return }
+        guard let companion = companions[connectionID], connectedDeviceID(connectionID) == companion.deviceID else { return }
         companions[connectionID]?.usedAt = .now
         lastCompanionID = companion.deviceID
     }
@@ -58,7 +61,9 @@ final class NotificationRouting {
         for taskID: String, pushDevices: [PairedDevice], macInFront: Bool, macUsedAt: Date?
     ) -> Destination? {
         guard isMainTask(taskID) else { return nil }
-        let companion = companions.values.max { $0.usedAt < $1.usedAt }
+        let companion = companions.compactMap { id, presence in
+            connectedDeviceID(id) == presence.deviceID ? presence : nil
+        }.max { $0.usedAt < $1.usedAt }
         let foregroundMacInput = macInFront ? macUsedAt : nil
         let macDestination: Destination? = foregroundMacInput != nil && macTaskID == taskID ? nil : .mac
         if let companion, companion.usedAt > (foregroundMacInput ?? .distantPast) {

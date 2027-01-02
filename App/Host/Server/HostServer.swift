@@ -233,6 +233,7 @@ final class HostServer {
             browsers.close(id)
             simulators.close(id)
         }
+        NotificationRouting.shared.connectedDeviceID = { [weak self] id in self?.connections[id]?.device?.id }
         NotificationRouting.shared.onCameToFront = { [weak self] device in self?.clearAlerts(except: device) }
         let mediaHosting = MacMediaHosting()
         mediaHosting.removeExpiredHourly()
@@ -457,8 +458,8 @@ final class HostServer {
             if connection.isLocal {
                 NotificationRouting.shared.macTaskID = activity.taskID
                 integrations.setViewedThread(activity.isActive ? activity.taskID : nil)
-            } else if let device = connection.device {
-                NotificationRouting.shared.update(activity, deviceID: device.id, connectionID: connection.id)
+            } else {
+                NotificationRouting.shared.update(activity, connectionID: connection.id)
             }
             if wasInactive, activity.isActive, let taskID = activity.taskID,
                connection.topics.contains(.transcript(taskID: taskID)) {

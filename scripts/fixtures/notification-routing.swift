@@ -24,7 +24,10 @@ enum NotificationRoutingTests {
         precondition(route("child") == nil)
 
         let connection = UUID()
-        routing.update(ClientActivity(isActive: true, taskID: "other"), deviceID: phone.id, connectionID: connection)
+        let second = UUID()
+        var connected = [connection: phone.id, second: pad.id]
+        routing.connectedDeviceID = { connected[$0] }
+        routing.update(ClientActivity(isActive: true, taskID: "other"), connectionID: connection)
         precondition(route("other", input: .now) == nil)
         precondition(route(input: .now) == .push(phone.id, phone.push!))
         precondition(route(front: true, input: .distantPast) == .push(phone.id, phone.push!))
@@ -39,18 +42,37 @@ enum NotificationRoutingTests {
         precondition(route("unseen", front: true, input: .distantPast) == .mac)
         devices = [phone, pad]
 
-        let second = UUID()
-        routing.update(ClientActivity(isActive: true, taskID: nil), deviceID: pad.id, connectionID: second)
+        routing.update(ClientActivity(isActive: true, taskID: nil), connectionID: second)
         precondition(route() == .push(pad.id, pad.push!))
         routing.used(connectionID: connection)
         precondition(route() == .push(phone.id, phone.push!))
-        routing.remove(connectionID: second)
-
-        // Foreground use beats a newer connection, even after the app backgrounds.
-        routing.update(ClientActivity(isActive: false, taskID: "other"), deviceID: phone.id, connectionID: connection)
+        // After the phone backgrounds, a disconnected iPad cannot take the
+        // alert, even if its presence hasn't been removed yet.
+        connected[second] = nil
+        routing.used(connectionID: second)
+        routing.update(ClientActivity(isActive: false, taskID: "other"), connectionID: connection)
         precondition(route("other") == .push(phone.id, phone.push!))
         precondition(route(input: .now) == .mac)
-        routing.update(ClientActivity(isActive: true, taskID: nil), deviceID: phone.id, connectionID: connection)
+
+        // A queued update from the old connection must neither clear alerts
+        // nor reclaim them, even after the same iPad has reconnected.
+        routing.remove(connectionID: second)
+        let replacement = UUID()
+        connected[replacement] = pad.id
+        var arrivals: [UUID?] = []
+        routing.onCameToFront = { arrivals.append($0) }
+        routing.update(ClientActivity(isActive: true, taskID: "chat"), connectionID: second)
+        precondition(arrivals.isEmpty)
+        precondition(route() == .push(phone.id, phone.push!))
+        routing.update(ClientActivity(isActive: true, taskID: "chat"), connectionID: replacement)
+        precondition(arrivals == [pad.id])
+        precondition(route() == nil)
+        precondition(route("other") == .push(pad.id, pad.push!))
+        routing.update(ClientActivity(isActive: false, taskID: nil), connectionID: replacement)
+
+        // Foreground use beats a newer connection, even after disconnect.
+        routing.update(ClientActivity(isActive: true, taskID: nil), connectionID: connection)
+        connected[connection] = nil
         routing.remove(connectionID: connection)
         precondition(route() == .push(phone.id, phone.push!))
         var unregistered = phone
