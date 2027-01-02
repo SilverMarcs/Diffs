@@ -6,6 +6,23 @@
         <description>Diffs updates</description>
         <language>en</language>
         <item>
+            <title>Version 2.0.6</title>
+            <pubDate>Sat, 02 Jan 2027 15:18:40 +0000</pubDate>
+            <sparkle:version>2010</sparkle:version>
+            <sparkle:shortVersionString>2.0.6</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>26.0</sparkle:minimumSystemVersion>
+            <description><![CDATA[<ul>
+<li>Ignore disconnected companions when routing task notifications</li>
+<li>Show usernames by default and allow an optional note in secret prompts</li>
+<li>Keep project icons after a chat’s worktree is removed</li>
+</ul>]]></description>
+            <enclosure
+                url="https://github.com/SilverMarcs/Diffs/releases/download/v2.0.6/Diffs.dmg"
+                length="20286884"
+                type="application/x-apple-diskimage"
+                sparkle:edSignature="40tF5FmLk6sxODRgjvhoB48RWtO817nEgKV5jDHrMw6EA0v/i0bVHBF3i+1GoMBqmIB3BpTCcvP2RNR22E97Bg==" />
+        </item>
+        <item>
             <title>Version 2.0.5</title>
             <pubDate>Sat, 02 Jan 2027 09:50:46 +0000</pubDate>
             <sparkle:version>2009</sparkle:version>
@@ -2262,6 +2279,6 @@
     </channel>
 </rss>
 <!-- sparkle-signatures:
-edSignature: LKLCap0d+tnn2X/4abh4N01OgIQqF31gsZJn+pwZ843KaKBeswID8ScglCZzLg9wRL4IBN6/+BIPbbKWlqZeCQ==
-length: 129553
+edSignature: nk4XXgbAHXLLr/RrHOLM53a9ZJ2wW+qTJopg3eSQUiGwOypXRx1k+G6Fg27oLyPFVko7Qmd1Xd3gFCCc7Lh7AQ==
+length: 130506
 -->
